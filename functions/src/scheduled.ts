@@ -1,9 +1,11 @@
 import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { BookingDoc } from '@pingme/shared';
 import { db } from './firebase';
 import { DEFAULT_REGION, getAppConfig, logSafe } from './helpers';
+import { dispatchNextOfferForBooking } from './matching';
 
-// Automated matching tick (Phase A: expires stale offers & flags unfilled SLA breaches;
-// Phase B extends this with automatic next-provider FCM ring dispatch).
+// Automated matching tick: expires stale offers, dispatches to next ranked provider,
+// and tracks bookings past the unfilled SLA.
 export const matchingTick = onSchedule(
   {
     schedule: 'every 1 minutes',
@@ -22,12 +24,25 @@ export const matchingTick = onSchedule(
       .limit(50)
       .get();
 
-    const batch = db.batch();
-    for (const doc of expiredOffers.docs) {
-      batch.update(doc.ref, { result: 'expired', respondedAt: nowIso });
-    }
     if (!expiredOffers.empty) {
+      const batch = db.batch();
+      for (const doc of expiredOffers.docs) {
+        batch.update(doc.ref, { result: 'expired', respondedAt: nowIso });
+      }
       await batch.commit();
+    }
+
+    // Dispatch next offer for matching bookings that don't have an active pending offer
+    const matchingBookings = await db
+      .collection('bookings')
+      .where('status', '==', 'matching')
+      .limit(50)
+      .get();
+
+    let dispatched = 0;
+    for (const bDoc of matchingBookings.docs) {
+      const offer = await dispatchNextOfferForBooking(bDoc.data() as BookingDoc, config);
+      if (offer) dispatched += 1;
     }
 
     const slaCutoff = new Date(Date.now() - config.matching.unfilledSlaMinutes * 60000).toISOString();
@@ -39,6 +54,7 @@ export const matchingTick = onSchedule(
 
     logSafe('matching_tick', {
       expiredOffers: expiredOffers.size,
+      dispatched,
       unfilledCount: unfilled.size,
     });
   }

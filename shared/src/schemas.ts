@@ -211,3 +211,41 @@ export const adminSaveContentSchema = z.object({
   priority: z.number().int().min(0).max(1000),
   status: z.enum(['draft', 'published', 'archived']),
 });
+
+// ---- Phase B: Provider Schemas ----
+export const providerSaveProfileSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  categories: z.array(z.string().min(1).max(64)).min(1).max(10),
+  zones: z.array(z.string().min(1).max(64)).min(1).max(20),
+  customRadiusM: z.number().int().min(1000).max(50000).optional(),
+  center: geoPointSchema.optional(),
+  agreementVersion: z.string().min(1).max(32),
+});
+
+export const uploadProviderDocumentSchema = z.object({
+  type: z.enum(['id_proof', 'selfie', 'certificate']),
+  contentType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']),
+});
+
+export const providerAvailabilitySchema = z.object({
+  days: z.array(
+    z.object({
+      weekday: z.number().int().min(0).max(6),
+      enabled: z.boolean(),
+      slots: z.array(z.string().min(1).max(60)).max(10),
+    })
+  ).length(7),
+});
+
+export const providerRespondToOfferSchema = z.object({
+  offerId: z.string().min(1).max(128),
+  decision: z.enum(['accept', 'decline']),
+});
+
+export const providerUpdateStatusSchema = z.object({
+  bookingId: z.string().min(1).max(64),
+  nextStatus: z.enum(['en_route', 'arrived', 'in_progress', 'completed']),
+  beforePhotoPaths: z.array(z.string().max(400)).max(5).optional(),
+  afterPhotoPaths: z.array(z.string().max(400)).max(5).optional(),
+});
+

@@ -1,15 +1,19 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { doc, onSnapshot } from 'firebase/firestore';
 import {
   AppConfig,
   BOOKING_STATUS_LABELS,
   BookingDoc,
+  LocationDoc,
   TIMELINE_STEPS,
   calculateRefundEligibility,
   getBookingStep,
+  isLiveLocationAllowed,
   paiseToInrString,
 } from '@pingme/shared';
+import { getFirebase } from '@/lib/firebase';
 import { callFn, fetchAppConfig, fetchBookingById } from '@/lib/repo';
 import { PageHeader } from '@/components/PageHeader';
 import { Badge, ButtonLink, Card, Row, SectionTitle, btnPrimary, btnSecondary, fieldInput, fieldLabel } from '@/components/ui';
@@ -23,6 +27,7 @@ export default function BookingDetailPage({ params }: { params: { id: string } }
   const [refundRoute, setRefundRoute] = useState<'razorpay' | 'coupon'>('razorpay');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [liveLoc, setLiveLoc] = useState<LocationDoc | null>(null);
 
   useEffect(() => {
     Promise.all([fetchBookingById(params.id), fetchAppConfig()]).then(([b, cfg]) => {
@@ -31,6 +36,17 @@ export default function BookingDetailPage({ params }: { params: { id: string } }
       setLoaded(true);
     });
   }, [params.id]);
+
+  useEffect(() => {
+    const { db } = getFirebase();
+    if (!db || !booking?.providerId || !isLiveLocationAllowed(booking.status)) {
+      setLiveLoc(null);
+      return;
+    }
+    return onSnapshot(doc(db, 'locations', booking.providerId), (snap) => {
+      if (snap.exists()) setLiveLoc(snap.data() as LocationDoc);
+    });
+  }, [booking?.providerId, booking?.status]);
 
   if (!loaded) {
     return (
@@ -119,16 +135,23 @@ export default function BookingDetailPage({ params }: { params: { id: string } }
             </div>
 
             {booking.providerSummary && (
-              <Card className="flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-[15px] font-semibold text-black">{booking.providerSummary.firstName}</p>
-                  <p className="text-[13px] text-neutral-500">
-                    Verified pro · Rating {booking.providerSummary.rating.toFixed(1)}
-                  </p>
+              <Card className="space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[15px] font-semibold text-black">{booking.providerSummary.firstName}</p>
+                    <p className="text-[13px] text-neutral-500">
+                      Verified pro · Rating {booking.providerSummary.rating.toFixed(1)}
+                    </p>
+                  </div>
+                  <ButtonLink href={`/chat/${booking.id}`} variant="secondary" className="!w-auto px-4">
+                    Message
+                  </ButtonLink>
                 </div>
-                <ButtonLink href={`/chat/${booking.id}`} variant="secondary" className="!w-auto px-4">
-                  Message
-                </ButtonLink>
+                {liveLoc && isLiveLocationAllowed(booking.status) && (
+                  <p className="border-t border-neutral-100 pt-2 text-xs text-neutral-600">
+                    Live provider location: {liveLoc.lat.toFixed(4)}, {liveLoc.lng.toFixed(4)} · updated {liveLoc.at.slice(11, 19)} UTC
+                  </p>
+                )}
               </Card>
             )}
 

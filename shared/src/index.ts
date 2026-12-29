@@ -7,3 +7,7 @@ export * from './coupons';
 export * from './refunds';
 export * from './filters';
 export * from './format';
+export * from './matching';
+export * from './tiers';
+
+

@@ -115,4 +115,23 @@ describeEmulator('Firestore Security Rules', () => {
     await assertSucceeds(updateDoc(doc(owner, 'notifications/cust-1/items/n1'), { read: true }));
     await assertFails(updateDoc(doc(owner, 'notifications/cust-1/items/n1'), { title: 'Tampered' }));
   });
+
+  it('enforces provider access rules for profile, documents, and offers', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'providers/prov-1'), { uid: 'prov-1', status: 'approved' });
+      await setDoc(doc(db, 'providers/prov-1/documents/d1'), { type: 'id_proof', status: 'pending' });
+      await setDoc(doc(db, 'offers/o1'), { bookingId: 'b1', providerId: 'prov-1', result: 'pending' });
+    });
+
+    const prov1 = testEnv.authenticatedContext('prov-1', { role: 'provider' }).firestore();
+    const prov2 = testEnv.authenticatedContext('prov-2', { role: 'provider' }).firestore();
+
+    await assertSucceeds(getDoc(doc(prov1, 'providers/prov-1')));
+    await assertFails(getDoc(doc(prov2, 'providers/prov-1')));
+    await assertFails(updateDoc(doc(prov1, 'providers/prov-1'), { status: 'approved' }));
+    await assertFails(getDoc(doc(prov1, 'providers/prov-1/documents/d1')));
+    await assertSucceeds(getDoc(doc(prov1, 'offers/o1')));
+    await assertFails(getDoc(doc(prov2, 'offers/o1')));
+  });
 });

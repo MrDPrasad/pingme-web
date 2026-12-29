@@ -1,8 +1,9 @@
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { BookingDoc, PaymentDoc } from '@pingme/shared';
 import { db } from './firebase';
-import { DEFAULT_REGION, createInAppNotification, logSafe } from './helpers';
+import { DEFAULT_REGION, createInAppNotification, getAppConfig, logSafe } from './helpers';
 import { sendZohoEmail } from './integrations/zohoMail';
+import { dispatchNextOfferForBooking } from './matching';
 
 export const onBookingWrite = onDocumentWritten(
   {
@@ -70,6 +71,12 @@ export const onBookingWrite = onDocumentWritten(
           subject: `PINGME booking received — ${after.id}`,
           text: `Your booking ${after.id} for ${after.serviceName} on ${after.date} (${after.slot}) is confirmed and we are matching a verified provider.`,
         });
+      }
+      try {
+        const config = await getAppConfig();
+        await dispatchNextOfferForBooking(after, config);
+      } catch {
+        logSafe('initial_offer_dispatch_deferred', { status: after.status });
       }
     }
 

@@ -149,9 +149,10 @@ service cloud.firestore {
       }
     }
 
-    // ---- Internal Collections (functions only) ----
+    // ---- Offers (provider can read own pending offers; writes via functions only) ----
     match /offers/{offerId} {
-      allow read, write: if false;
+      allow read: if isSignedIn() && (resource.data.providerId == request.auth.uid || isVerifiedAdmin());
+      allow write: if false;
     }
 
     match /payments/{paymentId} {
