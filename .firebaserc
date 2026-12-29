@@ -1,0 +1,8 @@
+{
+  "projects": {
+    "default": "pingme-dev",
+    "dev": "pingme-dev",
+    "staging": "pingme-staging-todo",
+    "prod": "pingme-prod-todo"
+  }
+}

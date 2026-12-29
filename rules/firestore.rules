@@ -1,0 +1,263 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---- Helpers ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function role() {
+      return isSignedIn() ? request.auth.token.role : null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && role() in ['super_admin', 'ops', 'support', 'finance', 'content'];
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() && role() == 'super_admin';
+    }
+
+    function isFinance() {
+      return isSignedIn() && role() in ['finance', 'super_admin'];
+    }
+
+    function isSupport() {
+      return isSignedIn() && role() in ['support', 'ops', 'super_admin'];
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function hasTotpMfa() {
+      return isSignedIn() && request.auth.token.firebase.sign_in_second_factor == 'totp';
+    }
+
+    function isVerifiedAdmin() {
+      return isAdmin() && hasTotpMfa();
+    }
+
+    // ---- Config (read: signed-in, write: callable only) ----
+    match /config/{docId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    // ---- Public Catalogue ----
+    match /categories/{catId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /services/{serviceId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /serviceVersions/{versionId} {
+      allow read: if isVerifiedAdmin();
+      allow write: if false;
+    }
+
+    match /priceRules/{ruleId} {
+      allow read: if isVerifiedAdmin();
+      allow write: if false;
+    }
+
+    // Commission rules: strictly finance & super_admin only
+    match /commissionRules/{ruleId} {
+      allow read: if isFinance() && hasTotpMfa();
+      allow write: if false;
+    }
+
+    // ---- Content (banners/announcements) ----
+    match /content/{contentId} {
+      allow read: if resource.data.status == 'published'
+        && (
+          resource.data.audience == 'all'
+          || (resource.data.audience == 'customers' && (!isSignedIn() || role() == 'customer'))
+          || (resource.data.audience == 'providers' && role() == 'provider')
+          || isVerifiedAdmin()
+        );
+      allow write: if false;
+    }
+
+    match /zones/{zoneId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // ---- Customers ----
+    match /customers/{uid} {
+      allow read: if isOwner(uid) || isVerifiedAdmin();
+      allow write: if false;
+
+      match /addresses/{addrId} {
+        allow read: if isOwner(uid) || isVerifiedAdmin();
+        allow write: if false; // via saveAddress callable
+      }
+
+      match /profiles/{profileId} {
+        allow read, write: if isOwner(uid);
+      }
+    }
+
+    // ---- Providers ----
+    match /providers/{uid} {
+      allow read: if isOwner(uid) || isVerifiedAdmin();
+      allow write: if false;
+
+      match /documents/{docId} {
+        allow read: if isVerifiedAdmin();
+        allow write: if false;
+      }
+
+      match /availability/{dayId} {
+        allow read: if isOwner(uid) || isVerifiedAdmin();
+        allow write: if false;
+      }
+    }
+
+    // ---- Bookings ----
+    match /bookings/{bookingId} {
+      allow read: if isSignedIn() && (
+        resource.data.customerId == request.auth.uid
+        || resource.data.providerId == request.auth.uid
+        || isVerifiedAdmin()
+      );
+      allow write: if false; // all transitions go through callables + state machine
+
+      match /events/{eventId} {
+        allow read: if isSignedIn() && (
+          get(/databases/$(database)/documents/bookings/$(bookingId)).data.customerId == request.auth.uid
+          || get(/databases/$(database)/documents/bookings/$(bookingId)).data.providerId == request.auth.uid
+          || isVerifiedAdmin()
+        );
+        allow write: if false;
+      }
+
+      match /messages/{msgId} {
+        allow read: if isSignedIn() && (
+          get(/databases/$(database)/documents/bookings/$(bookingId)).data.customerId == request.auth.uid
+          || get(/databases/$(database)/documents/bookings/$(bookingId)).data.providerId == request.auth.uid
+          || isVerifiedAdmin()
+        );
+        allow write: if false; // via sendChatMessage callable (filtered & rate-limited)
+      }
+    }
+
+    // ---- Offers (provider can read own pending offers; writes via functions only) ----
+    match /offers/{offerId} {
+      allow read: if isSignedIn() && (resource.data.providerId == request.auth.uid || isVerifiedAdmin());
+      allow write: if false;
+    }
+
+    match /payments/{paymentId} {
+      allow read: if isFinance() && hasTotpMfa();
+      allow write: if false;
+    }
+
+    match /refunds/{refundId} {
+      allow read: if isVerifiedAdmin();
+      allow write: if false;
+    }
+
+    match /coupons/{couponId} {
+      allow read: if (resource.data.active == true && isSignedIn()) || isVerifiedAdmin();
+      allow write: if false;
+    }
+
+    match /couponRedemptions/{redemptionId} {
+      allow read: if isFinance() && hasTotpMfa();
+      allow write: if false;
+    }
+
+    // ---- Support Tickets ----
+    match /tickets/{ticketId} {
+      allow read: if isSignedIn() && (
+        resource.data.createdBy == request.auth.uid
+        || (isSupport() && hasTotpMfa())
+        || isSuperAdmin() && hasTotpMfa()
+      );
+      allow write: if false;
+
+      match /messages/{msgId} {
+        allow read: if isSignedIn() && (
+          get(/databases/$(database)/documents/tickets/$(ticketId)).data.createdBy == request.auth.uid
+          || (isSupport() && hasTotpMfa())
+        );
+        allow write: if false;
+      }
+    }
+
+    // ---- Notifications ----
+    match /notifications/{uid}/items/{itemId} {
+      allow read: if isOwner(uid);
+      allow update: if isOwner(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow create, delete: if false;
+    }
+
+    // ---- Live Provider Locations ----
+    match /locations/{providerId} {
+      allow read: if isVerifiedAdmin()
+        || (
+          isSignedIn()
+          && resource.data.bookingId != null
+          && get(/databases/$(database)/documents/bookings/$(resource.data.bookingId)).data.customerId == request.auth.uid
+          && get(/databases/$(database)/documents/bookings/$(resource.data.bookingId)).data.status in ['en_route', 'in_progress']
+        );
+      allow write: if false;
+    }
+
+    // ---- QR Sign-in Sessions (functions only) ----
+    match /qr_sessions/{sessionId} {
+      allow read: if false; // client polls callable or scoped listener token in prod
+      allow write: if false;
+    }
+
+    // ---- OTP Storage (functions only) ----
+    match /otp_codes/{docId} {
+      allow read, write: if false;
+    }
+
+    match /otp_rate_limits/{docId} {
+      allow read, write: if false;
+    }
+
+    // ---- Audit Log (append-only via functions, never delete) ----
+    match /auditLog/{entryId} {
+      allow read: if isVerifiedAdmin();
+      allow write, delete: if false;
+    }
+
+    // ---- Daily Stats ----
+    match /stats_daily/{dateId} {
+      allow read: if isVerifiedAdmin();
+      allow write: if false;
+    }
+
+    // ---- Geocode Cache (functions only) ----
+    match /geocache/{hash} {
+      allow read, write: if false;
+    }
+
+    // ---- Admin Team & Templates ----
+    match /adminTeam/{uid} {
+      allow read: if isVerifiedAdmin();
+      allow write: if false;
+    }
+
+    match /notificationTemplates/{tplId} {
+      allow read: if isVerifiedAdmin();
+      allow write: if false;
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

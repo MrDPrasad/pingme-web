@@ -1,0 +1,54 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    background-color: #ffffff;
+    color: #000000;
+    -webkit-tap-highlight-color: transparent;
+    overflow-x: hidden;
+  }
+
+  /* Ensure touch targets feel responsive and hover states only apply on hover-capable devices */
+  button,
+  a {
+    touch-action: manipulation;
+  }
+}
+
+@media (hover: hover) {
+  .hover-surface:hover {
+    background-color: #fafafa;
+  }
+  .hover-border:hover {
+    border-color: #000000;
+  }
+}
+
+/* Landscape phone: compact sticky header <= 56px */
+@media (max-height: 440px) and (orientation: landscape) {
+  .sticky-app-header {
+    height: 48px !important;
+  }
+}
+
+/* Receipt print mode */
+@media print {
+  nav,
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+
+  body,
+  main {
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: 100% !important;
+  }
+}
