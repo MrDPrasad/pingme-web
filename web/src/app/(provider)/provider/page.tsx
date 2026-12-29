@@ -24,6 +24,7 @@ import {
 import { getFirebase } from '@/lib/firebase';
 import { useAuth } from '@/lib/authContext';
 import { callFn } from '@/lib/repo';
+import { subscribeForegroundFcm } from '@/lib/fcm';
 import { IncomingJobOverlay, IncomingOfferPayload } from '@/components/IncomingJobOverlay';
 import { Badge, ButtonLink, Card, SectionTitle, Toggle } from '@/components/ui';
 
@@ -91,6 +92,30 @@ export default function ProviderDashboardPage() {
     );
 
     return () => unsub();
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+    let unsubFcm = () => {};
+    subscribeForegroundFcm((data) => {
+      if (data.type === 'incoming_job_ring' && data.offerId && data.bookingId) {
+        setIncomingOffer({
+          offerId: data.offerId,
+          bookingId: data.bookingId,
+          serviceName: data.serviceName || 'New booking',
+          date: data.date || '',
+          slot: data.slot || '',
+          area: data.area || '',
+          distanceKm: data.distanceKm,
+          payoutDisplay: data.payoutDisplay,
+          expiresAt: data.expiresAt || new Date(Date.now() + 300000).toISOString(),
+          ringDurationSeconds: data.ringDurationSeconds ? Number(data.ringDurationSeconds) : 30,
+        });
+      }
+    }).then((u) => {
+      unsubFcm = u;
+    });
+    return () => unsubFcm();
   }, [user]);
 
   async function toggleOnline(next: boolean) {

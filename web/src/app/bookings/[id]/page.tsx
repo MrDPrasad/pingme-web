@@ -16,6 +16,7 @@ import {
 import { getFirebase } from '@/lib/firebase';
 import { callFn, fetchAppConfig, fetchBookingById } from '@/lib/repo';
 import { PageHeader } from '@/components/PageHeader';
+import { LiveProviderMap } from '@/components/LiveProviderMap';
 import { Badge, ButtonLink, Card, Row, SectionTitle, btnPrimary, btnSecondary, fieldInput, fieldLabel } from '@/components/ui';
 
 export default function BookingDetailPage({ params }: { params: { id: string } }) {
@@ -148,9 +149,13 @@ export default function BookingDetailPage({ params }: { params: { id: string } }
                   </ButtonLink>
                 </div>
                 {liveLoc && isLiveLocationAllowed(booking.status) && (
-                  <p className="border-t border-neutral-100 pt-2 text-xs text-neutral-600">
-                    Live provider location: {liveLoc.lat.toFixed(4)}, {liveLoc.lng.toFixed(4)} · updated {liveLoc.at.slice(11, 19)} UTC
-                  </p>
+                  <LiveProviderMap
+                    customerLat={booking.addressSnapshot.lat}
+                    customerLng={booking.addressSnapshot.lng}
+                    providerLat={liveLoc.lat}
+                    providerLng={liveLoc.lng}
+                    updatedAt={liveLoc.at}
+                  />
                 )}
               </Card>
             )}

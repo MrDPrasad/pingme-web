@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { collection, getDocs, limit, query } from 'firebase/firestore';
 import { ZoneDoc } from '@pingme/shared';
 import { getFirebase } from '@/lib/firebase';
+import { GoogleMapsWindow, loadGoogleMapsApi } from '@/lib/googleMaps';
 import { callFn } from '@/lib/repo';
 import { Badge, Card, btnPrimary, fieldInput, fieldLabel } from '@/components/ui';
 
@@ -16,6 +17,8 @@ export default function AdminZonesPage() {
   const [radiusM, setRadiusM] = useState(8000);
   const [cats, setCats] = useState('fix,home,beauty');
   const [msg, setMsg] = useState('');
+  const [mapsReady, setMapsReady] = useState(false);
+  const mapRef = useRef<HTMLDivElement | null>(null);
 
   async function load() {
     const { db } = getFirebase();
@@ -24,7 +27,42 @@ export default function AdminZonesPage() {
     setZones(snap.docs.map((d) => d.data() as ZoneDoc));
   }
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+    loadGoogleMapsApi().then(setMapsReady);
+  }, []);
+
+  useEffect(() => {
+    if (!mapsReady || !mapRef.current) return;
+    const g = (window as GoogleMapsWindow).google;
+    if (!g) return;
+    const map = new g.maps.Map(mapRef.current, {
+      center: zones[0]?.center ?? { lat: 12.7596, lng: 75.2022 },
+      zoom: 12,
+      disableDefaultUI: true,
+      zoomControl: true,
+    });
+    map.addListener('click', (ev) => {
+      if (!ev.latLng) return;
+      setLat(Number(ev.latLng.lat().toFixed(5)));
+      setLng(Number(ev.latLng.lng().toFixed(5)));
+    });
+    for (const z of zones) {
+      new g.maps.Marker({ position: z.center, map, title: z.name });
+      if (z.radiusM) {
+        new g.maps.Circle({
+          map,
+          center: z.center,
+          radius: z.radiusM,
+          strokeColor: '#000000',
+          strokeOpacity: 0.7,
+          strokeWeight: 1.5,
+          fillColor: '#000000',
+          fillOpacity: 0.08,
+        });
+      }
+    }
+  }, [mapsReady, zones]);
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -49,6 +87,13 @@ export default function AdminZonesPage() {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold text-black">Zones</h1>
+      {mapsReady && (
+        <div
+          ref={mapRef}
+          aria-label="Service zones map"
+          className="h-64 w-full rounded-2xl border border-neutral-200 bg-neutral-100"
+        />
+      )}
       <Card>
         <form onSubmit={handleSave} className="grid grid-cols-1 gap-3 md:grid-cols-3">
           <div><label className={fieldLabel}>Zone ID</label><input className={fieldInput} value={id} onChange={(e) => setId(e.target.value)} required /></div>

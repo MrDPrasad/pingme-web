@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Check, AlertTriangle } from 'lucide-react';
 import { callFn } from '@/lib/repo';
+import { registerBrowserFcmToken } from '@/lib/fcm';
 import { PageHeader } from '@/components/PageHeader';
 import { ButtonLink, Card, btnPrimary, btnSecondary } from '@/components/ui';
 
@@ -22,7 +23,11 @@ export default function ProviderPermissionsPage() {
     const perm = await Notification.requestPermission();
     setNotifState(perm);
     if (perm === 'granted') {
-      await callFn('providerRegisterFcmToken', { notificationsGranted: true }).catch(() => {});
+      const fcmToken = await registerBrowserFcmToken();
+      await callFn('providerRegisterFcmToken', {
+        notificationsGranted: true,
+        ...(fcmToken ? { token: fcmToken } : {}),
+      }).catch(() => {});
     }
   }
 

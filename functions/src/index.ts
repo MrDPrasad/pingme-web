@@ -5,6 +5,7 @@ export {
   pollQrSession,
   approveQrSession,
   claimQrSession,
+  fast2smsWebhook,
 } from './auth';
 
 export {
@@ -22,6 +23,7 @@ export {
   replyTicket,
   requestDataExport,
   requestDeletion,
+  customerRegisterFcmToken,
 } from './bookings';
 
 export {

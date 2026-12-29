@@ -4,14 +4,32 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { NotificationItemDoc } from '@pingme/shared';
 import { useAuth } from '@/lib/authContext';
-import { fetchNotifications, markNotificationRead } from '@/lib/repo';
+import { callFn, fetchNotifications, markNotificationRead } from '@/lib/repo';
+import { registerBrowserFcmToken } from '@/lib/fcm';
 import { PageHeader } from '@/components/PageHeader';
-import { Badge, Card } from '@/components/ui';
+import { Badge, Card, btnSecondary } from '@/components/ui';
 
 export default function NotificationsPage() {
   const { user } = useAuth();
   const [items, setItems] = useState<NotificationItemDoc[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [pushMsg, setPushMsg] = useState('');
+
+  async function enablePush() {
+    if (!('Notification' in window)) return;
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') {
+      setPushMsg('Notification permission was not granted.');
+      return;
+    }
+    const token = await registerBrowserFcmToken();
+    if (token) {
+      await callFn('customerRegisterFcmToken', { token });
+      setPushMsg('Push notifications enabled.');
+    } else {
+      setPushMsg('Notifications allowed (VAPID key pending in .env).');
+    }
+  }
 
   useEffect(() => {
     if (!user) {
@@ -34,6 +52,14 @@ export default function NotificationsPage() {
     <>
       <PageHeader title="Notifications" />
       <main className="px-4 sm:px-6 pt-5 pb-8 max-w-2xl space-y-3">
+        {user && (
+          <div className="space-y-2">
+            <button type="button" onClick={enablePush} className={btnSecondary}>
+              Enable web push notifications
+            </button>
+            {pushMsg && <p className="text-xs text-black">{pushMsg}</p>}
+          </div>
+        )}
         {!loaded ? (
           <p className="text-[14px] text-neutral-500">Loading…</p>
         ) : !user ? (

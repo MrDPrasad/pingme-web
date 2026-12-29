@@ -1,4 +1,4 @@
-import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https';
 import {
   approveQrSessionSchema,
   checkOtpRequestLimits,
@@ -346,3 +346,19 @@ export const claimQrSession = onCall(BASE_CALLABLE_OPTIONS, async (request) => {
   const customToken = await auth.createCustomToken(result.uid, { role: result.role, uid: result.uid });
   return { ok: true, customToken, uid: result.uid, role: result.role };
 });
+
+export const fast2smsWebhook = onRequest(
+  { region: 'asia-south1', timeoutSeconds: 15, memory: '128MiB' },
+  async (req, res) => {
+    if (req.method !== 'POST') {
+      res.status(405).send('Method Not Allowed');
+      return;
+    }
+    const body = (req.body ?? {}) as { request_id?: string; status?: string };
+    logSafe('fast2sms_delivery_report', {
+      hasRequestId: Boolean(body.request_id),
+      status: String(body.status ?? 'unknown'),
+    });
+    res.status(200).json({ ok: true });
+  }
+);

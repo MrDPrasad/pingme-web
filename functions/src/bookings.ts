@@ -794,3 +794,14 @@ export const requestDeletion = onCall(BASE_CALLABLE_OPTIONS, async (request) => 
   });
   return { ok: true, ticketId: ref.id };
 });
+
+export const customerRegisterFcmToken = onCall(BASE_CALLABLE_OPTIONS, async (request) => {
+  const ctx = requireAuth(request);
+  const { token } = (request.data ?? {}) as { token?: string };
+  if (!token) throw new HttpsError('invalid-argument', 'FCM token required.');
+  await db.doc(`customers/${ctx.uid}`).set(
+    { fcmToken: token, updatedAt: new Date().toISOString() },
+    { merge: true }
+  );
+  return { ok: true };
+});
