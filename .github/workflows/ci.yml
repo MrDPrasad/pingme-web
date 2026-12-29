@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '0 2 * * *' # Nightly full Playwright matrix
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build shared package
+        run: npm run build --workspace=shared
+
+      - name: Typecheck all workspaces
+        run: npm run typecheck
+
+      - name: Lint web
+        run: npm run lint
+
+      - name: Unit tests (shared + functions)
+        run: npm test
+
+      - name: Rules tests (Firestore & Storage emulators)
+        run: npx --yes firebase-tools emulators:exec --project pingme-rules-test --only firestore "npm run test --workspace=rules"
+
+      - name: Build functions & web
+        run: npm run build:functions && npm run build:web
+
+      - name: Install Playwright browsers
+        run: npx --workspace=web playwright install --with-deps chromium
+
+      - name: Playwright smoke (PR/push) or full matrix (nightly)
+        env:
+          CI: 'true'
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            npm run test:e2e
+          else
+            npm run test:e2e:smoke --workspace=web
+          fi
