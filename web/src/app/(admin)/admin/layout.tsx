@@ -35,6 +35,7 @@ const ADMIN_NAV = [
   { href: '/admin/content', label: 'Posts & content', icon: Megaphone },
   { href: '/admin/zones', label: 'Zones', icon: MapPin },
   { href: '/admin/providers', label: 'Providers', icon: Users },
+  { href: '/admin/customers', label: 'Customers', icon: Users },
   { href: '/admin/bookings', label: 'Bookings', icon: CalendarDays },
   { href: '/admin/unfilled', label: 'Unfilled queue', icon: Clock },
   { href: '/admin/coupons', label: 'Coupons', icon: Ticket },

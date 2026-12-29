@@ -6,6 +6,7 @@ import { BOOKING_STATUS_LABELS, BookingDoc, paiseToInrString } from '@pingme/sha
 import { useAuth } from '@/lib/authContext';
 import { fetchCustomerBookings } from '@/lib/repo';
 import { Badge, ButtonLink } from '@/components/ui';
+import { SkeletonList } from '@/components/Skeleton';
 
 export default function BookingsPage() {
   const { user, loading: authLoading } = useAuth();
@@ -29,7 +30,7 @@ export default function BookingsPage() {
       <h1 className="text-2xl font-semibold tracking-tight text-black">Bookings</h1>
 
       {!loaded ? (
-        <p className="mt-6 text-[14px] text-neutral-500">Loading…</p>
+        <div className="mt-6"><SkeletonList rows={3} /></div>
       ) : !user ? (
         <div className="mt-8 space-y-4 max-w-sm">
           <p className="text-[15px] text-neutral-500">Sign in to view and track your bookings.</p>
